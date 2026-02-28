@@ -1,0 +1,13 @@
+version: "3.8"
+
+services:
+  deploy-webhook:
+    image: kavinduorg/todo-depl-webhook-server:latest
+    ports:
+      - "3456:3456"
+    environment:
+      DEPLOY_SECRET: super-secret-token
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /home/ubuntu/todo:/opt/app
+    restart: always

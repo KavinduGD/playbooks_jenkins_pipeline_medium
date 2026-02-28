@@ -1,0 +1,100 @@
+---
+- name: Install Docker on Deployment server
+  hosts: depl
+  gather_facts: true
+  become: true
+
+  tasks:
+    - name: Create required directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: ubuntu
+        group: ubuntu
+        mode: "0755"
+      loop:
+        - /home/ubuntu/depl_web_hook_server
+        - /home/ubuntu/todo
+
+    - name: Copy webhook compose.yaml file
+      ansible.builtin.copy:
+        src: ./depl-files/depl_web_hook_server/compose.yaml
+        dest: /home/ubuntu/depl_web_hook_server/compose.yml
+        owner: ubuntu
+        group: ubuntu
+        mode: "0644"
+
+    - name: Copy TODO compose files
+      ansible.builtin.copy:
+        src: "./depl-files/todo/{{ item }}"
+        dest: "/home/ubuntu/todo/{{ item }}"
+        owner: ubuntu
+        group: ubuntu
+        mode: "0644"
+      loop:
+        - compose.yaml
+
+    - name: Start deploy webhook container
+      ansible.builtin.command:
+        cmd: docker compose up -d
+        chdir: /home/ubuntu/depl_web_hook_server
+      changed_when: false
+
+    ##########################
+    # services creation #
+    ##########################
+
+    - name: Create start script
+      ansible.builtin.copy:
+        dest: /usr/local/bin/todo-start.sh
+        mode: "0755"
+        owner: root
+        group: root
+        content: |
+          #!/bin/bash
+          set -e
+
+          cd /home/ubuntu/depl_web_hook_server
+          /usr/bin/docker compose up -d
+
+    - name: Create stop script
+      ansible.builtin.copy:
+        dest: /usr/local/bin/todo-stop.sh
+        mode: "0755"
+        owner: root
+        group: root
+        content: |
+          #!/bin/bash
+
+           cd /home/ubuntu/depl_web_hook_server
+          /usr/bin/docker compose  down
+
+    - name: Create unified systemd service
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/todo-webhook-service.service
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=TODO Application Stack
+          Requires=docker.service
+          After=docker.service
+
+          [Service]
+          Type=oneshot
+          RemainAfterExit=true
+          ExecStart=/usr/local/bin/todo-start.sh
+          ExecStop=/usr/local/bin/todo-stop.sh
+          TimeoutStartSec=0
+
+          [Install]
+          WantedBy=multi-user.target
+
+    - name: Reload systemd
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+
+    - name: Enable and start TODO webhook service
+      ansible.builtin.service:
+        name: todo-webhook-service
+        enabled: true
+        state: started

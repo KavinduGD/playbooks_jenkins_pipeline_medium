@@ -1,0 +1,9 @@
+name: kts
+
+services:
+  admin:
+    image: kavinduorg/todo:latest
+    ports:
+      - 4000:4000
+    environment:
+      PORT: 4000
